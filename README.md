@@ -151,6 +151,70 @@ Add `data-parent` attribute to parent rows with a unique identifier, and `data-c
 
 <br>
 
+## Fixed Position Rows
+
+Keep specific rows at a fixed position in the table when sorting using the `data-position` attribute. This is useful for summary rows, total rows, or header rows that should always remain at a specific position regardless of sorting.
+
+### Usage
+
+Add `data-position` attribute to any row with the desired position index (0-based):
+
+```html
+<table class="table-sort">
+  <thead>
+    <tr>
+      <th>Product</th>
+      <th class="numeric-sort">Price</th>
+      <th class="numeric-sort">Quantity</th>
+      <th class="numeric-sort">Total</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Apple</td>
+      <td>$1.50</td>
+      <td>100</td>
+      <td>$150.00</td>
+    </tr>
+    <tr>
+      <td>Banana</td>
+      <td>$0.75</td>
+      <td>200</td>
+      <td>$150.00</td>
+    </tr>
+    <tr>
+      <td>Orange</td>
+      <td>$2.00</td>
+      <td>50</td>
+      <td>$100.00</td>
+    </tr>
+    <!-- This row stays at the bottom -->
+    <tr data-position="1">
+      <td><strong>Total</strong></td>
+      <td>-</td>
+      <td>350</td>
+      <td>$400.00</td>
+    </tr>
+  </tbody>
+</table>
+```
+
+### How It Works
+
+- Rows with `data-position` are excluded from sorting
+- These rows are re-inserted at their specified position after sorting completes
+- The position value determines where the row appears in the final sorted table
+- Multiple rows can have `data-position` attributes
+
+### Use Cases
+
+- **Total/Summary rows**: Keep calculation rows at the bottom or top
+- **Section headers**: Maintain fixed header rows within the table body
+- **Footer rows**: Keep footer information in place
+- **Fixed reference rows**: Any row that should not move during sorting
+
+<br>
+
 ## Development:
 
 If you wish to contribute, install instructions can be found [here.](https://kyle-wannacott.github.io/table-sort-js/docs/development.html)

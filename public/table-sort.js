@@ -551,6 +551,28 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
         }
       }
     }
+
+    // Re-insert fixed position rows at their original positions
+    if (table.fixedRows && table.fixedRows.length > 0) {
+      const tbody = table.bodies.item(0);
+      const allBodyRows = tbody.querySelectorAll("tr");
+
+      // Sort fixed rows by position to insert them in the correct order
+      table.fixedRows.sort((a, b) => a.position - b.position);
+
+      for (let fixedRowData of table.fixedRows) {
+        const targetPosition = fixedRowData.desiredPosition;
+
+        if (targetPosition >= allBodyRows.length) {
+          // Insert at the end
+          tbody.insertAdjacentHTML("beforeend", fixedRowData.html);
+        } else {
+          // Insert at the specific position
+          const referenceRow = allBodyRows[targetPosition];
+          referenceRow.insertAdjacentHTML("beforebegin", fixedRowData.html);
+        }
+      }
+    }
   }
 
   function getColSpanData(headers, column) {
@@ -627,12 +649,23 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
         }
       );
 
-      // Detect parent-child relationships
+      // Detect parent-child relationships and fixed position rows
       table.childRowsData = {};
       table.visibleRows = [];
-      for (let tr of allRows) {
+      table.fixedRows = [];
+      for (let [_, tr] of allRows.entries()) {
         const childAttr = tr.getAttribute("data-child");
-        if (childAttr) {
+        const positionAttr = tr.getAttribute("data-position");
+
+        if (positionAttr !== null) {
+          // This is a fixed position row - store it with its position
+          table.fixedRows.push({
+            desiredPosition: parseInt(positionAttr),
+            html: tr.outerHTML
+          });
+          // Remove from DOM temporarily
+          tr.remove();
+        } else if (childAttr) {
           // This is a child row - store its HTML and sort value
           if (!table.childRowsData[childAttr]) {
             table.childRowsData[childAttr] = [];
