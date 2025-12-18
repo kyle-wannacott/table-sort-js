@@ -6,8 +6,8 @@ Licence: MIT License Copyright (c) 2021-2024 Kyle Wannacott
 GitHub Repository: https://github.com/kyle-wannacott/table-sort-js
 
 Instructions:
-	Load as script:
-	<script src="https://cdn.jsdelivr.net/npm/table-sort-js/table-sort.min.js"></script>
+  Load as script:
+  <script src="https://cdn.jsdelivr.net/npm/table-sort-js/table-sort.min.js"></script>
   Add class="table-sort" to tables you'd like to make sortable
   Click on the table headers to sort them.
 */
@@ -213,6 +213,7 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
   }
 
   function sortDates(datesFormat, table, column) {
+    console.log('Sorting dates with format:', datesFormat, table, column);
     try {
       for (let [i, tr] of table.visibleRows.entries()) {
         let columnOfTd, datesRegex;
@@ -226,6 +227,7 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
           column.spanSum,
           column.span
         ).textContent;
+        console.log('columnOfTd:', columnOfTd);
         let match = columnOfTd.match(datesRegex);
         let [years, days, months] = [0, 0, 0];
         let numberToSort = columnOfTd;
@@ -242,8 +244,8 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
           }
           numberToSort = Number(
             years +
-              String(months).padStart(2, "0") +
-              String(days).padStart(2, "0")
+            String(months).padStart(2, "0") +
+            String(days).padStart(2, "0")
           );
         }
         column.toBeSorted.push(`${numberToSort}#${i}`);
@@ -462,19 +464,112 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
   }
 
   function updateTable(tableProperties) {
-    const { column, table, columnIndex, hasThClass } = tableProperties;
+    const { column, table, columnIndex, hasThClass, sortDirection, th } = tableProperties;
+
+    // Determine if we're using numeric sort for children
+    const isNumericSort = th.classList.contains("numeric-sort");
+    const isAlphaSort = th.classList.contains("alpha-sort");
+    const isPunctSort = th.classList.contains("punct-sort");
     for (let [i, tr] of table.visibleRows.entries()) {
+      let parentHTML;
       if (hasThClass.fileSize) {
         if (table.hasClass.cellsSort) {
           tr.innerHTML = updateFilesize(i, table, tr, column, columnIndex);
         } else {
-          tr.outerHTML = updateFilesize(i, table, tr, column, columnIndex);
+          parentHTML = updateFilesize(i, table, tr, column, columnIndex);
+          tr.outerHTML = parentHTML;
         }
       } else if (!hasThClass.fileSize) {
         if (table.hasClass.cellsSort) {
           tr.innerHTML = columnIndexAndTableRow[column.toBeSorted[i]];
         } else {
-          tr.outerHTML = columnIndexAndTableRow[column.toBeSorted[i]];
+          parentHTML = columnIndexAndTableRow[column.toBeSorted[i]];
+          tr.outerHTML = parentHTML;
+        }
+      }
+
+      // Insert child rows after parent if they exist
+      if (!table.hasClass.cellsSort && parentHTML) {
+        const template = !testingTableSortJS
+          ? document.createElement("template")
+          : domDocumentWindow.createElement("template");
+        template.innerHTML = parentHTML;
+        const parentRow = template.content.firstChild;
+        const parentId = parentRow ? parentRow.getAttribute("data-parent") : null;
+
+        if (parentId && table.childRowsData[parentId]) {
+          // Sort children by their sort values
+          const sortedChildren = [...table.childRowsData[parentId]];
+
+          sortedChildren.sort((a, b) => {
+            const val1 = a.sortValue;
+            const val2 = b.sortValue;
+
+            // Try numeric comparison first if numeric-sort is set
+            if (isNumericSort) {
+              const matchCurrencyCommaAndPercent = /[$£€¥₩₽₺₣฿₿Ξξ¤¿\u20A1\uFFE0,% ]/g;
+              const num1Str = val1.replace(matchCurrencyCommaAndPercent, "");
+              const num2Str = val2.replace(matchCurrencyCommaAndPercent, "");
+              const num1 = parseFloat(num1Str);
+              const num2 = parseFloat(num2Str);
+
+              if (!isNaN(num1) && !isNaN(num2)) {
+                return sortDirection === "asc" ? num1 - num2 : num2 - num1;
+              }
+            }
+
+            // Fall back to string comparison
+            const comparison = val1.localeCompare(
+              val2,
+              navigator.languages[0] || navigator.language,
+              { numeric: !isAlphaSort, ignorePunctuation: !isPunctSort }
+            );
+
+            return sortDirection === "asc" ? comparison : -comparison;
+          });
+
+          // Find the newly inserted parent row in the DOM
+          const allBodyRows = table.bodies.item(0).querySelectorAll("tr");
+          let insertAfterRow = null;
+
+          // Find the row we just updated
+          for (let row of allBodyRows) {
+            if (row.getAttribute("data-parent") === parentId && !row.hasAttribute("data-child")) {
+              insertAfterRow = row;
+              break;
+            }
+          }
+
+          if (insertAfterRow) {
+            // Insert all sorted child rows after the parent
+            for (let childData of sortedChildren) {
+              insertAfterRow.insertAdjacentHTML("afterend", childData.html);
+              // Update reference for next child
+              insertAfterRow = insertAfterRow.nextElementSibling;
+            }
+          }
+        }
+      }
+    }
+
+    // Re-insert fixed position rows at their original positions
+    if (table.fixedRows && table.fixedRows.length > 0) {
+      const tbody = table.bodies.item(0);
+      const allBodyRows = tbody.querySelectorAll("tr");
+
+      // Sort fixed rows by position to insert them in the correct order
+      table.fixedRows.sort((a, b) => a.position - b.position);
+
+      for (let fixedRowData of table.fixedRows) {
+        const targetPosition = fixedRowData.desiredPosition;
+
+        if (targetPosition >= allBodyRows.length) {
+          // Insert at the end
+          tbody.insertAdjacentHTML("beforeend", fixedRowData.html);
+        } else {
+          // Insert at the specific position
+          const referenceRow = allBodyRows[targetPosition];
+          referenceRow.insertAdjacentHTML("beforebegin", fixedRowData.html);
         }
       }
     }
@@ -547,12 +642,50 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
       column.spanSum = {};
       getColSpanData(table.headers[headerIndex], column);
 
-      table.visibleRows = Array.prototype.filter.call(
+      const allRows = Array.prototype.filter.call(
         table.bodies.item(headerIndex).querySelectorAll("tr"),
         (tr) => {
-          return tr.style.display !== "none";
+          return true; // tr.style.display !== "none";
         }
       );
+
+      // Detect parent-child relationships and fixed position rows
+      table.childRowsData = {};
+      table.visibleRows = [];
+      table.fixedRows = [];
+      for (let [_, tr] of allRows.entries()) {
+        const childAttr = tr.getAttribute("data-child");
+        const positionAttr = tr.getAttribute("data-position");
+
+        if (positionAttr !== null) {
+          // This is a fixed position row - store it with its position
+          table.fixedRows.push({
+            desiredPosition: parseInt(positionAttr),
+            html: tr.outerHTML
+          });
+          // Remove from DOM temporarily
+          tr.remove();
+        } else if (childAttr) {
+          // This is a child row - store its HTML and sort value
+          if (!table.childRowsData[childAttr]) {
+            table.childRowsData[childAttr] = [];
+          }
+
+          // Extract the sort value from the column being sorted
+          const childColumn = column.getColumn(tr, column.spanSum, column.span);
+          const sortValue = childColumn ? childColumn.textContent : "";
+
+          table.childRowsData[childAttr].push({
+            html: tr.outerHTML,
+            sortValue: sortValue
+          });
+          // Remove the original child row from DOM
+          tr.remove();
+        } else {
+          // This is either a parent row or a regular row
+          table.visibleRows.push(tr);
+        }
+      }
 
       if (!table.hasClass.rememberSort) {
         timesClickedColumn = rememberSort(
@@ -584,6 +717,7 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
         monthDayYear: th.classList.contains("dates-mdy-sort"),
         yearMonthDay: th.classList.contains("dates-ymd-sort"),
       };
+
       // pick mdy first to override the inferred default class which is dmy.
       if (isSortDates.monthDayYear) {
         sortDates("mdy", table, column);
@@ -591,6 +725,16 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
         sortDates("ymd", table, column);
       } else if (isSortDates.dayMonthYear) {
         sortDates("dmy", table, column);
+      }
+
+      // Determine sort direction
+      let sortDirection = "asc";
+      if (timesClickedColumn === 0) {
+        sortDirection = desc ? "desc" : "asc";
+      } else if (timesClickedColumn === 1) {
+        sortDirection = desc ? "desc" : "asc";
+      } else if (timesClickedColumn === 2) {
+        sortDirection = desc ? "asc" : "desc";
       }
 
       const tableProperties = {
@@ -605,6 +749,7 @@ function tableSortJs(testingTableSortJS = false, domDocumentWindow = document) {
         desc,
         timesClickedColumn,
         arrow,
+        sortDirection,
       };
       timesClickedColumn = getTableData(tableProperties, timesClickedColumn);
       updateTable(tableProperties);
